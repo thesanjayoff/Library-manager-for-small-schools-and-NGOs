@@ -1,32 +1,16 @@
-# React + TypeScript + Vite
+# Noolagam — app package
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+This is the Noolagam PWA itself (React + TypeScript + Vite). For what
+Noolagam is, how to run it, how it was evaluated, and its known
+limitations, see the [project README](../README.md).
 
-Currently, two official plugins are available:
+Quick reference, run from this directory:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build       # type-check + production build
+npm run test        # fast unit test suite
+npm run test:eval    # slower end-to-end evaluation harness
+npm run typecheck
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.

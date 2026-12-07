@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:eval": "vitest run --config vitest.eval.config.ts",
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "@fontsource/noto-sans-tamil": "^5.3.1",
