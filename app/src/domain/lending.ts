@@ -279,3 +279,72 @@ export async function requestReservation(db: NoolagamDB, params: { biblioId: str
 export async function cancelReservation(db: NoolagamDB, reservationId: string, now = Date.now()) {
   await db.reservations.update(reservationId, { status: 'cancelled', cancelledAt: now });
 }
+
+/**
+ * Rebuilds the `loans` materialized view from scratch by replaying the full
+ * `loanEvents` log in order. The event log is the source of truth; `loans`
+ * is just a cache for fast "current loans" queries, so after a sync pulls in
+ * another device's events, this is how the local projection catches up
+ * (including loans that were never opened on this device at all).
+ */
+export async function rebuildLoansProjection(db: NoolagamDB): Promise<void> {
+  const events = await db.loanEvents.orderBy('ts').toArray();
+  const byLoanId = new Map<string, LoanEvent[]>();
+  for (const event of events) {
+    if (!byLoanId.has(event.loanId)) byLoanId.set(event.loanId, []);
+    byLoanId.get(event.loanId)!.push(event);
+  }
+
+  const loans: Loan[] = [];
+  for (const [loanId, loanEvents] of byLoanId) {
+    const checkoutEvent = loanEvents.find((e) => e.type === 'checkout');
+    if (!checkoutEvent) continue; // standalone events (e.g. mark_found) carry no loan of their own
+
+    const loan: Loan = {
+      id: loanId,
+      itemId: checkoutEvent.itemId,
+      memberId: checkoutEvent.memberId,
+      status: 'active',
+      checkoutAt: checkoutEvent.ts,
+      dueDate: checkoutEvent.dueDate ?? checkoutEvent.ts,
+      renewalCount: 0,
+      classSetId: checkoutEvent.classSetId,
+      updatedAt: checkoutEvent.ts,
+    };
+
+    for (const event of loanEvents) {
+      if (event === checkoutEvent) continue;
+      loan.updatedAt = event.ts;
+      switch (event.type) {
+        case 'renew':
+          loan.dueDate = event.dueDate ?? loan.dueDate;
+          loan.renewalCount += 1;
+          break;
+        case 'return':
+          loan.status = 'returned';
+          loan.returnedAt = event.ts;
+          break;
+        case 'mark_lost':
+          loan.status = 'lost';
+          break;
+        case 'mark_damaged':
+          loan.status = 'damaged';
+          break;
+        case 'extend_due':
+          loan.dueDate = event.dueDate ?? loan.dueDate;
+          break;
+        case 'unlink_borrower':
+          loan.memberId = null;
+          break;
+        default:
+          break;
+      }
+    }
+    loans.push(loan);
+  }
+
+  await db.transaction('rw', db.loans, async () => {
+    await db.loans.clear();
+    if (loans.length) await db.loans.bulkAdd(loans);
+  });
+}

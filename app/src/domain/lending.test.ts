@@ -8,6 +8,7 @@ import {
   LendingError,
   markDamaged,
   markLost,
+  rebuildLoansProjection,
   renew,
   returnItem,
   runRetentionUnlinkJob,
@@ -271,5 +272,42 @@ describe('retention unlink job', () => {
 
     const count = await runRetentionUnlinkJob(db, Date.now());
     expect(count).toBe(0);
+  });
+});
+
+describe('loans projection rebuild', () => {
+  it('reconstructs an active loan purely from the event log', async () => {
+    const member = makeMember();
+    const item = makeItem(newId());
+    await db.members.add(member);
+    await db.items.add(item);
+    const loan = await checkout(db, { memberId: member.id, itemId: item.id });
+    await renew(db, { loanId: loan.id });
+
+    await db.loans.clear(); // simulate a device that never saw this loan locally, only its events
+    await rebuildLoansProjection(db);
+
+    const rebuilt = await db.loans.get(loan.id);
+    expect(rebuilt?.status).toBe('active');
+    expect(rebuilt?.renewalCount).toBe(1);
+    expect(rebuilt?.memberId).toBe(member.id);
+  });
+
+  it('reconstructs a returned loan and drops events with no checkout (e.g. mark_found)', async () => {
+    const member = makeMember();
+    const item = makeItem(newId());
+    await db.members.add(member);
+    await db.items.add(item);
+    const loan = await checkout(db, { memberId: member.id, itemId: item.id });
+    await returnItem(db, { itemId: item.id });
+    await db.loanEvents.add({ id: newId(), ts: Date.now(), type: 'mark_found', itemId: item.id, memberId: null, loanId: newId(), deviceId: 'test' });
+
+    await db.loans.clear();
+    await rebuildLoansProjection(db);
+
+    const loans = await db.loans.toArray();
+    expect(loans).toHaveLength(1);
+    expect(loans[0].id).toBe(loan.id);
+    expect(loans[0].status).toBe('returned');
   });
 });

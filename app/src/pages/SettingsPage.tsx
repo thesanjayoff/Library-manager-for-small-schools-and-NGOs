@@ -7,6 +7,7 @@ import { useSettings } from '../hooks/useSettings';
 import { createStaffUser } from '../domain/auth';
 import { promoteClasses } from '../domain/members';
 import { seedDemoData } from '../demo/demoData';
+import { runSync, SyncError } from '../domain/syncClient';
 import type { StaffRole } from '../db/types';
 
 export function SettingsPage() {
@@ -22,6 +23,24 @@ export function SettingsPage() {
   const [newRecoveryCode, setNewRecoveryCode] = useState<string | null>(null);
   const [demoBusy, setDemoBusy] = useState(false);
   const [promoteMapping, setPromoteMapping] = useState('Class 1:Class 2\nClass 2:Class 3');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+
+  async function handleSyncNow() {
+    setSyncBusy(true);
+    setSyncStatus(null);
+    try {
+      const result = await runSync(db);
+      setSyncStatus(
+        `Synced. Sent ${result.pushed.biblios + result.pushed.items + result.pushed.members} record(s), ${result.pushed.loanEvents} loan event(s). ` +
+          `Received ${result.pulled.biblios + result.pulled.items + result.pulled.members} record(s), ${result.pulled.loanEvents} loan event(s).` +
+          (result.pulled.conflicts ? ` ${result.pulled.conflicts} conflict(s) need review.` : ''),
+      );
+    } catch (err) {
+      setSyncStatus(err instanceof SyncError ? err.message : 'Sync failed unexpectedly.');
+    }
+    setSyncBusy(false);
+  }
 
   async function handleAddStaff(e: React.FormEvent) {
     e.preventDefault();
@@ -85,10 +104,19 @@ export function SettingsPage() {
 
       <div className="card stack">
         <h2>Sync server (optional)</h2>
+        <p style={{ fontSize: 13 }}>Lets this device share its catalogue, members, and lending history with other devices through a server you run. Leave blank to keep this device fully offline and standalone.</p>
         <div className="field">
           <label htmlFor="syncServerUrl">Server URL</label>
           <input id="syncServerUrl" value={settings.syncServerUrl ?? ''} onChange={(e) => update({ syncServerUrl: e.target.value || undefined })} placeholder="https://your-server:8787" />
         </div>
+        <div className="field">
+          <label htmlFor="syncKey">Sync key (if your server requires one)</label>
+          <input id="syncKey" type="password" value={settings.syncKey ?? ''} onChange={(e) => update({ syncKey: e.target.value || undefined })} />
+        </div>
+        <button type="button" className="secondary" disabled={syncBusy || !settings.syncServerUrl} onClick={handleSyncNow}>
+          {syncBusy ? '…' : '🔄 Sync now'}
+        </button>
+        {syncStatus && <p role="status">{syncStatus}</p>}
       </div>
 
       <div className="card stack">

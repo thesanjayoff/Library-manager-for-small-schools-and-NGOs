@@ -4,7 +4,6 @@ export interface Syncable {
   id: string;
   updatedAt: number;
   fieldUpdatedAt?: Partial<Record<string, number>>;
-  [key: string]: unknown;
 }
 
 export interface MergeResult<T> {
@@ -22,7 +21,7 @@ export interface MergeResult<T> {
  */
 export function mergeRecords<T extends Syncable>(local: T, remote: T): MergeResult<T> {
   if (local.id !== remote.id) throw new Error('Cannot merge records with different ids');
-  const merged: Record<string, unknown> = { ...local };
+  const merged: Record<string, unknown> = { ...(local as Record<string, unknown>) };
   const changedFields: string[] = [];
   const conflictFields: string[] = [];
   const fieldUpdatedAt: Partial<Record<string, number>> = { ...(local.fieldUpdatedAt ?? {}) };

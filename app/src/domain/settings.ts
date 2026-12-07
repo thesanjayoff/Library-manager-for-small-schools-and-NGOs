@@ -20,6 +20,8 @@ export interface AppSettings {
   contactEmail: string;
   googleBooksApiKey?: string;
   syncServerUrl?: string;
+  syncKey?: string;
+  lastSyncedAt?: number;
   classificationScheme: 'dewey_lite' | 'genre';
   loanRules: Record<MemberType, Record<ItemType, LoanRule>>;
   kioskEnabled: boolean;
