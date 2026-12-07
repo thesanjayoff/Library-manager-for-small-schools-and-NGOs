@@ -53,7 +53,7 @@ export class NoolagamDB extends Dexie {
       biblios: 'id, isbn, updatedAt, deletedAt, *searchTokens',
       items: 'id, biblioId, barcode, accessionNumber, status, updatedAt, deletedAt',
       members: 'id, barcode, memberType, classGroup, status, updatedAt, deletedAt, *searchTokens',
-      loanEvents: 'id, loanId, itemId, memberId, ts, type',
+      loanEvents: 'id, loanId, itemId, memberId, ts, type, [itemId+type]',
       loans: 'id, itemId, memberId, status, dueDate, borrowerUnlinkAt, updatedAt, [memberId+status], [itemId+status]',
       reservations: 'id, biblioId, memberId, status, requestedAt',
       bookRequests: 'id, status, requestedAt',
