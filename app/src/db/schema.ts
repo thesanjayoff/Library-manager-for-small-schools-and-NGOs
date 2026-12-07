@@ -65,7 +65,7 @@ export class NoolagamDB extends Dexie {
       changeLog: 'id, ts, entityType, entityId',
       backupLog: 'id, ts, type',
       stocktakes: 'id, startedAt, status',
-      stocktakeScans: 'id, stocktakeId, barcode, ts',
+      stocktakeScans: 'id, stocktakeId, barcode, ts, [stocktakeId+barcode]',
       assets: 'key',
       syncConflicts: 'id, entityType, entityId, detectedAt, resolvedAt',
       settings: 'key',
