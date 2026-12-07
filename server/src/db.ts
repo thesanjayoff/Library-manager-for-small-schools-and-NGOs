@@ -35,9 +35,10 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS sync_conflicts (
       id TEXT PRIMARY KEY,
       data TEXT NOT NULL,
-      detected_at INTEGER NOT NULL
+      detected_at INTEGER NOT NULL,
+      server_seen_at INTEGER NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS idx_sync_conflicts_detected ON sync_conflicts(detected_at);
+    CREATE INDEX IF NOT EXISTS idx_sync_conflicts_seen ON sync_conflicts(server_seen_at);
   `);
   return db;
 }

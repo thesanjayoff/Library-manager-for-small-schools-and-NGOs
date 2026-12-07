@@ -46,6 +46,25 @@ describe('mergeRecords (field-level LWW)', () => {
     expect(changedFields).toEqual([]);
     expect(conflictFields).toEqual([]);
   });
+
+  it('does not let an edit to one field falsely look like an edit to an untouched field, via whole-record updatedAt', () => {
+    // Regression test for a real bug the evaluation harness (src/eval) caught:
+    // record created, then device A edits shelfLocation (bumping its OWN
+    // updatedAt) while device B — on an untouched-since-creation copy — later
+    // edits price (bumping ITS OWN updatedAt past device A's). Neither device
+    // ever explicitly touched the OTHER's edited field, so that field has no
+    // fieldUpdatedAt entry on either side. The fallback must use `createdAt`
+    // (shared, neutral) — using `updatedAt` would let device B's price edit
+    // timestamp "borrow" authority over shelfLocation, a field B never touched,
+    // and incorrectly clobber device A's real edit.
+    const createdAt = 500;
+    const deviceA: TestBiblio = { id: 'b1', titleEn: 'Base', createdAt, shelfLocation: 'A1 (set by A)', updatedAt: 1000, fieldUpdatedAt: { shelfLocation: 1000 } };
+    const deviceB: TestBiblio = { id: 'b1', titleEn: 'Base', createdAt, price: 42, updatedAt: 2000, fieldUpdatedAt: { price: 2000 } };
+
+    const { merged } = mergeRecords(deviceA, deviceB);
+    expect(merged.shelfLocation).toBe('A1 (set by A)');
+    expect(merged.price).toBe(42);
+  });
 });
 
 function ev(partial: Partial<LoanEvent>): LoanEvent {

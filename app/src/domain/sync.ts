@@ -3,6 +3,8 @@ import type { LoanEvent } from '../db/types';
 export interface Syncable {
   id: string;
   updatedAt: number;
+  /** Shared, immutable baseline both sides agree on — used as the merge fallback below. */
+  createdAt?: number;
   fieldUpdatedAt?: Partial<Record<string, number>>;
 }
 
@@ -15,9 +17,20 @@ export interface MergeResult<T> {
 
 /**
  * Field-by-field last-writer-wins merge for a catalogue/member record edited
- * on two devices while offline. Falls back to whole-record `updatedAt` for
- * any field that has no per-field timestamp (e.g. set only at creation), so
- * older records without fine-grained history still merge sensibly.
+ * on two devices while offline.
+ *
+ * A field with no per-field timestamp of its own (e.g. set only at creation,
+ * never individually edited) falls back to `createdAt`, NOT `updatedAt`: the
+ * two devices share the same `createdAt`, but `updatedAt` is the whole
+ * record's timestamp, which a LATER edit to some unrelated field on the same
+ * device also bumps. Falling back to `updatedAt` would make a field that
+ * device never touched look "just changed," letting it wrongly beat a
+ * genuine explicit edit to that same field made on the other device — this
+ * was caught by the evaluation harness (src/eval), not by a unit test, since
+ * the unit tests happened to always set fieldUpdatedAt for every field they
+ * used. `createdAt` is optional only for backward compatibility with a
+ * record that predates this field; `updatedAt` remains the last-resort
+ * fallback for that case alone.
  */
 export function mergeRecords<T extends Syncable>(local: T, remote: T): MergeResult<T> {
   if (local.id !== remote.id) throw new Error('Cannot merge records with different ids');
@@ -33,8 +46,8 @@ export function mergeRecords<T extends Syncable>(local: T, remote: T): MergeResu
     const remoteValue = (remote as Record<string, unknown>)[key];
     if (JSON.stringify(localValue) === JSON.stringify(remoteValue)) continue;
 
-    const localTs = local.fieldUpdatedAt?.[key] ?? local.updatedAt;
-    const remoteTs = remote.fieldUpdatedAt?.[key] ?? remote.updatedAt;
+    const localTs = local.fieldUpdatedAt?.[key] ?? local.createdAt ?? local.updatedAt;
+    const remoteTs = remote.fieldUpdatedAt?.[key] ?? remote.createdAt ?? remote.updatedAt;
 
     if (localTs === remoteTs) {
       conflictFields.push(key);

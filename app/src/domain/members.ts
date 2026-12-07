@@ -23,17 +23,23 @@ export async function updateMember(db: NoolagamDB, id: string, patch: Partial<Ne
   const existing = await db.members.get(id);
   if (!existing) throw new Error('Member not found');
   const merged = { ...existing, ...patch };
-  await db.members.update(id, { ...patch, searchTokens: tokensFor(merged), updatedAt: now });
+  const fieldUpdatedAt = { ...(existing.fieldUpdatedAt ?? {}) };
+  for (const key of Object.keys(patch) as Array<keyof NewMember>) {
+    if (existing[key] !== (merged as Member)[key]) fieldUpdatedAt[key] = now;
+  }
+  await db.members.update(id, { ...patch, searchTokens: tokensFor(merged), updatedAt: now, fieldUpdatedAt });
   void actorStaffId;
 }
 
 export async function softDeleteMember(db: NoolagamDB, id: string, actorStaffId?: string, now = Date.now()): Promise<void> {
-  await db.members.update(id, { deletedAt: now });
+  const existing = await db.members.get(id);
+  await db.members.update(id, { deletedAt: now, updatedAt: now, fieldUpdatedAt: { ...(existing?.fieldUpdatedAt ?? {}), deletedAt: now } });
   await recordAudit(db, { action: 'delete_member', entityType: 'member', entityId: id, actorStaffId });
 }
 
-export async function restoreMember(db: NoolagamDB, id: string, actorStaffId?: string): Promise<void> {
-  await db.members.update(id, { deletedAt: null });
+export async function restoreMember(db: NoolagamDB, id: string, actorStaffId?: string, now = Date.now()): Promise<void> {
+  const existing = await db.members.get(id);
+  await db.members.update(id, { deletedAt: null, updatedAt: now, fieldUpdatedAt: { ...(existing?.fieldUpdatedAt ?? {}), deletedAt: now } });
   await recordAudit(db, { action: 'restore_member', entityType: 'member', entityId: id, actorStaffId });
 }
 
@@ -50,11 +56,16 @@ export async function promoteClasses(
   for (const member of members) {
     if (!member.classGroup || !(member.classGroup in mapping)) continue;
     const next = mapping[member.classGroup];
+    const fieldUpdatedAt = { ...(member.fieldUpdatedAt ?? {}) };
     if (next === null) {
-      await db.members.update(member.id, { status: 'graduated', archivedAt: now, updatedAt: now });
+      fieldUpdatedAt.status = now;
+      fieldUpdatedAt.archivedAt = now;
+      await db.members.update(member.id, { status: 'graduated', archivedAt: now, updatedAt: now, fieldUpdatedAt });
       graduated++;
     } else {
-      await db.members.update(member.id, { classGroup: next, searchTokens: tokensFor({ ...member, classGroup: next }), updatedAt: now });
+      fieldUpdatedAt.classGroup = now;
+      fieldUpdatedAt.searchTokens = now;
+      await db.members.update(member.id, { classGroup: next, searchTokens: tokensFor({ ...member, classGroup: next }), updatedAt: now, fieldUpdatedAt });
       promoted++;
     }
   }
@@ -76,6 +87,17 @@ export async function scrubExpiredArchivedMembers(db: NoolagamDB, afterDays: num
     .filter((m) => !!m.archivedAt && m.archivedAt < cutoff && !m.piiRemovedAt)
     .toArray();
   for (const member of candidates) {
+    // Explicit fieldUpdatedAt entries for every scrubbed field matter here, not
+    // just cosmetically: without them, a field-level sync merge falls back to
+    // this record's `createdAt` for "when was this scrubbed field last
+    // touched" — so an older explicit edit to e.g. guardianPhone from another
+    // device, made before the scrub but with its own real timestamp, could
+    // beat the scrub's blank-out and silently resurrect PII the erasure was
+    // meant to remove for good.
+    const fieldUpdatedAt = { ...(member.fieldUpdatedAt ?? {}) };
+    for (const field of ['name', 'nameTa', 'guardianName', 'guardianPhone', 'piiRemovedAt', 'searchTokens'] as const) {
+      fieldUpdatedAt[field] = now;
+    }
     await db.members.update(member.id, {
       name: 'Archived member',
       nameTa: undefined,
@@ -84,6 +106,7 @@ export async function scrubExpiredArchivedMembers(db: NoolagamDB, afterDays: num
       piiRemovedAt: now,
       searchTokens: [],
       updatedAt: now,
+      fieldUpdatedAt,
     });
   }
   return candidates.length;

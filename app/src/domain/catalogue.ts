@@ -47,12 +47,14 @@ export async function updateBiblio(
 
 /** Soft delete: the record is hidden everywhere but kept, with an undo window. */
 export async function softDeleteBiblio(db: NoolagamDB, id: string, actorStaffId?: string, now = Date.now()): Promise<void> {
-  await db.biblios.update(id, { deletedAt: now });
+  const existing = await db.biblios.get(id);
+  await db.biblios.update(id, { deletedAt: now, updatedAt: now, fieldUpdatedAt: { ...(existing?.fieldUpdatedAt ?? {}), deletedAt: now } });
   await recordAudit(db, { action: 'delete_biblio', entityType: 'biblio', entityId: id, actorStaffId });
 }
 
-export async function restoreBiblio(db: NoolagamDB, id: string, actorStaffId?: string): Promise<void> {
-  await db.biblios.update(id, { deletedAt: null });
+export async function restoreBiblio(db: NoolagamDB, id: string, actorStaffId?: string, now = Date.now()): Promise<void> {
+  const existing = await db.biblios.get(id);
+  await db.biblios.update(id, { deletedAt: null, updatedAt: now, fieldUpdatedAt: { ...(existing?.fieldUpdatedAt ?? {}), deletedAt: now } });
   await recordAudit(db, { action: 'restore_biblio', entityType: 'biblio', entityId: id, actorStaffId });
 }
 
@@ -68,12 +70,14 @@ export async function addItem(db: NoolagamDB, data: NewItem, actorStaffId?: stri
 }
 
 export async function softDeleteItem(db: NoolagamDB, id: string, actorStaffId?: string, now = Date.now()): Promise<void> {
-  await db.items.update(id, { deletedAt: now });
+  const existing = await db.items.get(id);
+  await db.items.update(id, { deletedAt: now, updatedAt: now, fieldUpdatedAt: { ...(existing?.fieldUpdatedAt ?? {}), deletedAt: now } });
   await recordAudit(db, { action: 'delete_item', entityType: 'item', entityId: id, actorStaffId });
 }
 
-export async function restoreItem(db: NoolagamDB, id: string, actorStaffId?: string): Promise<void> {
-  await db.items.update(id, { deletedAt: null });
+export async function restoreItem(db: NoolagamDB, id: string, actorStaffId?: string, now = Date.now()): Promise<void> {
+  const existing = await db.items.get(id);
+  await db.items.update(id, { deletedAt: null, updatedAt: now, fieldUpdatedAt: { ...(existing?.fieldUpdatedAt ?? {}), deletedAt: now } });
   await recordAudit(db, { action: 'restore_item', entityType: 'item', entityId: id, actorStaffId });
 }
 

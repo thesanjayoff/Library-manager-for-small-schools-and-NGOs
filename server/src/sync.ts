@@ -42,7 +42,7 @@ export function handleSync(db: DatabaseSync, body: SyncRequestBody): SyncRespons
   const allEvents = allLoanEvents(db);
   const conflicts = detectConcurrentCheckoutConflicts(allEvents);
   for (const c of conflicts) {
-    upsertConflict(db, { id: `${c.itemId}:${c.firstLoanId}:${c.secondLoanId}`, ...c });
+    upsertConflict(db, { id: `${c.itemId}:${c.firstLoanId}:${c.secondLoanId}`, ...c }, now);
   }
 
   const pull: SyncResponseBody['pull'] = {
