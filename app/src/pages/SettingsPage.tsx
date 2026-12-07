@@ -8,7 +8,16 @@ import { createStaffUser } from '../domain/auth';
 import { promoteClasses } from '../domain/members';
 import { seedDemoData } from '../demo/demoData';
 import { runSync, SyncError } from '../domain/syncClient';
-import type { StaffRole } from '../db/types';
+import type { ItemType, MemberType, StaffRole } from '../db/types';
+
+const MEMBER_TYPES: MemberType[] = ['student', 'teacher', 'volunteer', 'community'];
+const ITEM_TYPES: ItemType[] = ['standard', 'reference', 'short_loan', 'class_set'];
+const LOAN_RULE_FIELDS = ['periodDays', 'maxRenewals', 'loanLimit'] as const;
+const LOAN_RULE_FIELD_LABELS: Record<(typeof LOAN_RULE_FIELDS)[number], string> = {
+  periodDays: 'Loan period (days)',
+  maxRenewals: 'Max renewals',
+  loanLimit: 'Max items out at once',
+};
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -48,6 +57,17 @@ export function SettingsPage() {
     setNewRecoveryCode(recoveryCode);
     setNewStaffName('');
     setNewStaffPin('');
+  }
+
+  function handleLoanRuleChange(memberType: MemberType, itemType: ItemType, field: (typeof LOAN_RULE_FIELDS)[number], value: number) {
+    const loanRules = {
+      ...settings.loanRules,
+      [memberType]: {
+        ...settings.loanRules[memberType],
+        [itemType]: { ...settings.loanRules[memberType][itemType], [field]: value },
+      },
+    };
+    update({ loanRules });
   }
 
   async function handlePromote() {
@@ -100,6 +120,69 @@ export function SettingsPage() {
           <label htmlFor="retentionDays">Days to keep borrower linked to a returned loan</label>
           <input id="retentionDays" type="number" min={1} value={settings.retentionDays} onChange={(e) => update({ retentionDays: Number(e.target.value) })} />
         </div>
+        {settings.finesEnabled && (
+          <div className="row">
+            <div className="field" style={{ flex: 1 }}>
+              <label htmlFor="fineAmountPerDay">Fine per day overdue</label>
+              <input id="fineAmountPerDay" type="number" min={0} step="0.5" value={settings.fineAmountPerDay} onChange={(e) => update({ fineAmountPerDay: Number(e.target.value) })} />
+            </div>
+            <div className="field" style={{ flex: 1 }}>
+              <label htmlFor="fineGraceDays">Grace days before fines start</label>
+              <input id="fineGraceDays" type="number" min={0} value={settings.fineGraceDays} onChange={(e) => update({ fineGraceDays: Number(e.target.value) })} />
+            </div>
+            <div className="field" style={{ flex: 1 }}>
+              <label htmlFor="fineCapAmount">Maximum fine per loan</label>
+              <input id="fineCapAmount" type="number" min={0} value={settings.fineCapAmount} onChange={(e) => update({ fineCapAmount: Number(e.target.value) })} />
+            </div>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="classificationScheme">Shelf classification scheme</label>
+          <select id="classificationScheme" value={settings.classificationScheme} onChange={(e) => update({ classificationScheme: e.target.value as 'dewey_lite' | 'genre' })}>
+            <option value="genre">By genre (simple, recommended for a small library)</option>
+            <option value="dewey_lite">Simplified Dewey</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="card stack">
+        <h2>Loan rules</h2>
+        <p style={{ fontSize: 13 }}>How long each kind of borrower may keep each kind of item, how many times they can renew, and how many they can have out at once.</p>
+        {LOAN_RULE_FIELDS.map((field) => (
+          <div key={field} className="stack">
+            <strong style={{ fontSize: 13 }}>{LOAN_RULE_FIELD_LABELS[field]}</strong>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: 'left' }}></th>
+                  {ITEM_TYPES.map((itemType) => (
+                    <th key={itemType} style={{ textAlign: 'left', fontSize: 12 }}>
+                      {itemType.replace('_', ' ')}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {MEMBER_TYPES.map((memberType) => (
+                  <tr key={memberType}>
+                    <td style={{ fontSize: 12 }}>{memberType}</td>
+                    {ITEM_TYPES.map((itemType) => (
+                      <td key={itemType}>
+                        <input
+                          type="number"
+                          min={0}
+                          style={{ width: 64 }}
+                          value={settings.loanRules[memberType][itemType][field]}
+                          onChange={(e) => handleLoanRuleChange(memberType, itemType, field, Number(e.target.value))}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
       </div>
 
       <div className="card stack">

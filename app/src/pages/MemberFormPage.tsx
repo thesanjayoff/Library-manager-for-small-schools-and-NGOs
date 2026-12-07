@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useDb } from '../context/DbContext';
 import { useAuth } from '../context/AuthContext';
-import { createMember, softDeleteMember, updateMember } from '../domain/members';
+import { createMember, deleteMemberData, exportMemberData, softDeleteMember, updateMember } from '../domain/members';
 import type { MemberStatus, MemberType } from '../db/types';
 
 const MEMBER_TYPES: MemberType[] = ['student', 'teacher', 'volunteer', 'community'];
@@ -61,6 +61,25 @@ export function MemberFormPage() {
   async function handleDelete() {
     if (!id || !confirm('Delete this member? It can be restored from Trash.')) return;
     await softDeleteMember(db, id, currentStaff?.id);
+    navigate('/members');
+  }
+
+  async function handleExportData() {
+    if (!id) return;
+    const data = await exportMemberData(db, id);
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `member-${data.member?.barcode ?? id}-data.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleEraseData() {
+    if (!id) return;
+    if (!confirm('Permanently erase this member and unlink their loan history? This cannot be undone — use this only for a confirmed data-erasure request, not a routine delete.')) return;
+    await deleteMemberData(db, id, currentStaff?.id);
     navigate('/members');
   }
 
@@ -132,6 +151,20 @@ export function MemberFormPage() {
           )}
         </div>
       </form>
+      {isEdit && can('delete_records') && (
+        <div className="card stack">
+          <h2>Personal data requests</h2>
+          <p style={{ fontSize: 13 }}>For a DPDP-style data request from this member or their guardian.</p>
+          <div className="row">
+            <button type="button" className="secondary" onClick={handleExportData}>
+              Export this member's data
+            </button>
+            <button type="button" className="danger" onClick={handleEraseData}>
+              Erase personal data now
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
