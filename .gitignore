@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-ssr/
+*.local
+.env
+.env.*
+!.env.example
+coverage/
+*.sqlite
+*.sqlite-journal
+.DS_Store
+*.log
+server/data/
