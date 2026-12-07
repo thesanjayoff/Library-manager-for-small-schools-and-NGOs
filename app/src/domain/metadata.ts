@@ -27,7 +27,11 @@ export type Fetcher = (url: string, init?: { headers?: Record<string, string> })
  */
 export class RateLimiter {
   private lastRequests: number[] = [];
-  constructor(private maxPerSecond: number) {}
+  private maxPerSecond: number;
+
+  constructor(maxPerSecond: number) {
+    this.maxPerSecond = maxPerSecond;
+  }
 
   async wait(): Promise<void> {
     const now = Date.now();

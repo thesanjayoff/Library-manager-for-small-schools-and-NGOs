@@ -23,10 +23,6 @@ function sub(field: MarcField, code: string): string | undefined {
   return field.subfields.find((s) => s.code === code)?.value;
 }
 
-function subAll(field: MarcField, code: string): string[] {
-  return field.subfields.filter((s) => s.code === code).map((s) => s.value);
-}
-
 /** Builds a minimal, valid bibliographic MARC21 record for one catalogue title. */
 export function biblioToMarcRecord(b: BiblioRecord): MarcRecordLike {
   const fields: MarcField[] = [];

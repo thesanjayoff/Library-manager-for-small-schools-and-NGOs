@@ -1,6 +1,6 @@
 import dayjs from 'dayjs';
 import type { NoolagamDB } from '../db/schema';
-import type { Item, Loan, LoanEvent, LoanEventType, Member } from '../db/types';
+import type { Item, Loan, LoanEvent, Member } from '../db/types';
 import { newId, getDeviceId } from './ids';
 import { getSettings } from './settings';
 import { recordAudit } from './audit';
@@ -144,10 +144,7 @@ export async function returnItem(
       borrowerUnlinkAt: unlinkAt,
       updatedAt: now,
     });
-    const nextReservation = await db.reservations
-      .where({ status: 'queued' })
-      .filter((r) => true)
-      .sortBy('queuePosition');
+    const nextReservation = await db.reservations.where({ status: 'queued' }).sortBy('queuePosition');
     const item = await db.items.get(params.itemId);
     const biblioId = item?.biblioId;
     const waiting = biblioId ? nextReservation.find((r) => r.biblioId === biblioId) : undefined;

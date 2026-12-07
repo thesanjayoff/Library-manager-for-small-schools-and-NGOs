@@ -1,0 +1,140 @@
+import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useTranslation } from 'react-i18next';
+import { useDb } from '../context/DbContext';
+import { useAuth } from '../context/AuthContext';
+import { useSettings } from '../hooks/useSettings';
+import { createStaffUser } from '../domain/auth';
+import { promoteClasses } from '../domain/members';
+import { seedDemoData } from '../demo/demoData';
+import type { StaffRole } from '../db/types';
+
+export function SettingsPage() {
+  const { t } = useTranslation();
+  const db = useDb();
+  const { currentStaff, can } = useAuth();
+  const { settings, update } = useSettings();
+
+  const staff = useLiveQuery(() => db.staff.toArray(), [db]);
+  const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffRole, setNewStaffRole] = useState<StaffRole>('volunteer');
+  const [newStaffPin, setNewStaffPin] = useState('');
+  const [newRecoveryCode, setNewRecoveryCode] = useState<string | null>(null);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [promoteMapping, setPromoteMapping] = useState('Class 1:Class 2\nClass 2:Class 3');
+
+  async function handleAddStaff(e: React.FormEvent) {
+    e.preventDefault();
+    const { recoveryCode } = await createStaffUser(db, { name: newStaffName, role: newStaffRole, pin: newStaffPin });
+    setNewRecoveryCode(recoveryCode);
+    setNewStaffName('');
+    setNewStaffPin('');
+  }
+
+  async function handlePromote() {
+    const mapping: Record<string, string | null> = {};
+    for (const line of promoteMapping.split('\n')) {
+      const [from, to] = line.split(':').map((s) => s.trim());
+      if (from) mapping[from] = to || null;
+    }
+    const result = await promoteClasses(db, mapping, currentStaff?.id);
+    alert(`Promoted ${result.promoted}, graduated ${result.graduated}.`);
+  }
+
+  async function handleClearAndReseed() {
+    if (!confirm('This clears ALL data and reloads demo data. Continue?')) return;
+    setDemoBusy(true);
+    await Promise.all([db.biblios.clear(), db.items.clear(), db.members.clear(), db.loanEvents.clear(), db.loans.clear(), db.reservations.clear(), db.stocktakes.clear(), db.stocktakeScans.clear()]);
+    await seedDemoData(db);
+    setDemoBusy(false);
+  }
+
+  if (!can('change_settings')) {
+    return <p>You don't have permission to view settings.</p>;
+  }
+
+  return (
+    <div className="stack">
+      <h1>{t('nav.settings')}</h1>
+
+      <div className="card stack">
+        <h2>Library details</h2>
+        <div className="field">
+          <label htmlFor="contactEmail">{t('setup.contactEmail')}</label>
+          <input id="contactEmail" value={settings.contactEmail} onChange={(e) => update({ contactEmail: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor="googleBooksApiKey">Google Books API key (optional)</label>
+          <input id="googleBooksApiKey" value={settings.googleBooksApiKey ?? ''} onChange={(e) => update({ googleBooksApiKey: e.target.value || undefined })} />
+        </div>
+      </div>
+
+      <div className="card stack">
+        <h2>Lending rules</h2>
+        <label>
+          <input type="checkbox" checked={settings.finesEnabled} onChange={(e) => update({ finesEnabled: e.target.checked })} /> Enable fines (off by default)
+        </label>
+        <label>
+          <input type="checkbox" checked={settings.blockCheckoutIfOverdue} onChange={(e) => update({ blockCheckoutIfOverdue: e.target.checked })} /> Block new loans if member has overdue items
+        </label>
+        <div className="field">
+          <label htmlFor="retentionDays">Days to keep borrower linked to a returned loan</label>
+          <input id="retentionDays" type="number" min={1} value={settings.retentionDays} onChange={(e) => update({ retentionDays: Number(e.target.value) })} />
+        </div>
+      </div>
+
+      <div className="card stack">
+        <h2>Sync server (optional)</h2>
+        <div className="field">
+          <label htmlFor="syncServerUrl">Server URL</label>
+          <input id="syncServerUrl" value={settings.syncServerUrl ?? ''} onChange={(e) => update({ syncServerUrl: e.target.value || undefined })} placeholder="https://your-server:8787" />
+        </div>
+      </div>
+
+      <div className="card stack">
+        <h2>Staff accounts</h2>
+        <ul>
+          {(staff ?? []).map((s) => (
+            <li key={s.id}>
+              {s.name} — {s.role} {!s.active && '(inactive)'}
+            </li>
+          ))}
+        </ul>
+        <form className="row" onSubmit={handleAddStaff}>
+          <input placeholder="Name" value={newStaffName} onChange={(e) => setNewStaffName(e.target.value)} required />
+          <select value={newStaffRole} onChange={(e) => setNewStaffRole(e.target.value as StaffRole)}>
+            <option value="librarian">Librarian</option>
+            <option value="volunteer">Volunteer</option>
+            <option value="teacher">Teacher</option>
+            <option value="readonly">Read-only</option>
+          </select>
+          <input placeholder="PIN" type="password" inputMode="numeric" value={newStaffPin} onChange={(e) => setNewStaffPin(e.target.value)} required minLength={4} />
+          <button type="submit" className="secondary">
+            Add
+          </button>
+        </form>
+        {newRecoveryCode && (
+          <p>
+            Recovery code (write it down, shown once): <strong>{newRecoveryCode}</strong>
+          </p>
+        )}
+      </div>
+
+      <div className="card stack">
+        <h2>{t('members.promoteClasses')}</h2>
+        <p style={{ fontSize: 13 }}>One mapping per line: "From:To". Leave "To" blank to graduate that class.</p>
+        <textarea value={promoteMapping} onChange={(e) => setPromoteMapping(e.target.value)} rows={4} />
+        <button type="button" className="secondary" onClick={handlePromote}>
+          Run promotion
+        </button>
+      </div>
+
+      <div className="card stack">
+        <h2>Demo data</h2>
+        <button type="button" className="danger" disabled={demoBusy} onClick={handleClearAndReseed}>
+          Clear all data and reload demo data
+        </button>
+      </div>
+    </div>
+  );
+}

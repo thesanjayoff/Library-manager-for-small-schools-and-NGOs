@@ -25,7 +25,7 @@ export function mergeRecords<T extends Syncable>(local: T, remote: T): MergeResu
   const merged: Record<string, unknown> = { ...local };
   const changedFields: string[] = [];
   const conflictFields: string[] = [];
-  const fieldUpdatedAt: Record<string, number> = { ...(local.fieldUpdatedAt ?? {}) };
+  const fieldUpdatedAt: Partial<Record<string, number>> = { ...(local.fieldUpdatedAt ?? {}) };
 
   const keys = new Set([...Object.keys(local), ...Object.keys(remote)]);
   for (const key of keys) {
