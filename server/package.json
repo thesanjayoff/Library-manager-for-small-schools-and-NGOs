@@ -1,0 +1,14 @@
+{
+  "name": "noolagam-sync-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional self-hosted sync server for Noolagam. Zero npm dependencies — uses only Node's built-in http and sqlite modules.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "test": "node --test test/*.test.ts"
+  }
+}
